@@ -39,7 +39,7 @@ jobs:
           $logPath = Join-Path $env:RUNNER_TEMP "build.log"
           $failed = $false
           try {
-            .\build.ps1 -SkipTests 2>&1 | Tee-Object -FilePath $logPath
+            .\build.ps1 -SkipTests *>&1 | Tee-Object -FilePath $logPath
           }
           catch {
             $_ | Out-String | Tee-Object -FilePath $logPath -Append
@@ -48,9 +48,15 @@ jobs:
           if (-not (Test-Path "dist/XMind测试用例转换器.exe")) {
             $failed = $true
           }
+          if (-not (Test-Path "release/XMind测试用例转换器_v1.2.0_win64.zip")) {
+            $failed = $true
+          }
           if ($failed) {
-            $tail = Get-Content $logPath -Tail 40 -ErrorAction SilentlyContinue
-            $details = ($tail -join "`n") -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A'
+            $tail = (Get-Content $logPath -Tail 40 -ErrorAction SilentlyContinue) -join "`n"
+            if ($tail.Length -gt 3000) {
+              $tail = $tail.Substring($tail.Length - 3000)
+            }
+            $details = $tail -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A'
             Write-Output "::error title=Build failed::$details"
             exit 1
           }
