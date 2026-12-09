@@ -7,3 +7,6 @@ release/
 dist/
 samples/*.pdf
 scratch*
+build-error.log
+build-output.log
+

@@ -6,23 +6,42 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# GitHub Actions 会捕获原生命令的 stderr；显式关闭 PowerShell 7 的原生命令错误联动，
+# 避免 PyInstaller 的正常日志被当成终止错误。
+$PSNativeCommandUseErrorActionPreference = $false
 $root = $PSScriptRoot
 $appName = "XMind测试用例转换器"
 $exePath = Join-Path $root "dist\$appName.exe"
+
+function Invoke-NativeCommand {
+    param(
+        [Parameter(Mandatory = $true)]
+        [scriptblock]$Command
+    )
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $Command 2>&1 | ForEach-Object { Write-Host $_ }
+        return $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorAction
+    }
+}
 
 Push-Location $root
 try {
     Write-Host "==> 运行自动化测试" -ForegroundColor Cyan
     if (-not $SkipTests) {
-        python -m pytest -q
-        if ($LASTEXITCODE -ne 0) {
+        $testExitCode = Invoke-NativeCommand { python -m pytest -q }
+        if ($testExitCode -ne 0) {
             throw "自动化测试未通过，已停止打包。"
         }
     }
 
     Write-Host "==> 生成应用图标" -ForegroundColor Cyan
-    python tools\create_icon.py
-    if ($LASTEXITCODE -ne 0) {
+    $iconExitCode = Invoke-NativeCommand { python tools\create_icon.py }
+    if ($iconExitCode -ne 0) {
         throw "图标生成失败。"
     }
 
@@ -30,24 +49,26 @@ try {
     $iconPath = Join-Path $root "assets\app.ico"
     $assetData = "$(Join-Path $root 'assets');assets"
     $versionFile = Join-Path $root "version_info.txt"
-    python -m PyInstaller `
-        --noconfirm `
-        --clean `
-        --onefile `
-        --windowed `
-        --name $appName `
-        --icon $iconPath `
-        --add-data $assetData `
-        --version-file $versionFile `
-        --exclude-module numpy `
-        --exclude-module PIL `
-        --exclude-module pandas `
-        --distpath (Join-Path $root "dist") `
-        --workpath (Join-Path $root "build") `
-        --specpath (Join-Path $root "build") `
-        (Join-Path $root "app.py")
-    if ($LASTEXITCODE -ne 0) {
-        throw "PyInstaller 打包失败。"
+    $pyInstallerExitCode = Invoke-NativeCommand {
+        python -m PyInstaller `
+            --noconfirm `
+            --clean `
+            --onefile `
+            --windowed `
+            --name $appName `
+            --icon $iconPath `
+            --add-data $assetData `
+            --version-file $versionFile `
+            --exclude-module numpy `
+            --exclude-module PIL `
+            --exclude-module pandas `
+            --distpath (Join-Path $root "dist") `
+            --workpath (Join-Path $root "build") `
+            --specpath (Join-Path $root "build") `
+            (Join-Path $root "app.py")
+    }
+    if ($pyInstallerExitCode -ne 0) {
+        throw "PyInstaller 打包失败（退出码 $pyInstallerExitCode）。"
     }
 
     if (-not (Test-Path $exePath)) {
@@ -78,6 +99,17 @@ try {
         Remove-Item $stage -Recurse -Force
         Write-Host "==> 发布包：$zipPath" -ForegroundColor Green
     }
+}
+catch {
+    $message = "构建失败：$($_.Exception.Message)`n$($_.ScriptStackTrace)"
+    Write-Host $message -ForegroundColor Red
+    try {
+        $message | Set-Content -Path (Join-Path $root "build-error.log") -Encoding UTF8
+    }
+    catch {
+        # 错误日志写入失败不应覆盖原始错误
+    }
+    throw
 }
 finally {
     Pop-Location
