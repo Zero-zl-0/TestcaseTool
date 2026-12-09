@@ -86,8 +86,9 @@ def main() -> None:
     icon = draw_icon()
     icon.save(ASSETS / "app.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     icon.resize((192, 192), Image.Resampling.LANCZOS).save(ASSETS / "app_ui.png")
-    print(f"已生成：{ASSETS / 'app.ico'}")
-    print(f"已生成：{ASSETS / 'app_ui.png'}")
+    # 纯 ASCII 输出，避免 CI 控制台使用非 UTF-8 代码页时失败
+    print(f"Generated: {ASSETS / 'app.ico'}")
+    print(f"Generated: {ASSETS / 'app_ui.png'}")
 
 
 if __name__ == "__main__":

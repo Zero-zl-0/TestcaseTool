@@ -9,6 +9,9 @@ $ErrorActionPreference = "Stop"
 # GitHub Actions 会捕获原生命令的 stderr；显式关闭 PowerShell 7 的原生命令错误联动，
 # 避免 PyInstaller 的正常日志被当成终止错误。
 $PSNativeCommandUseErrorActionPreference = $false
+# GitHub Actions 的非中文 Windows 控制台可能使用 cp1252，Python 输出中文会直接抛错。
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
 $root = $PSScriptRoot
 $appName = "XMind测试用例转换器"
 $exePath = Join-Path $root "dist\$appName.exe"
