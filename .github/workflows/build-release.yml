@@ -1,0 +1,56 @@
+name: Build Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Run tests
+        shell: pwsh
+        run: python -m pytest -q
+
+      - name: Build standalone exe and release zip
+        shell: pwsh
+        run: .\build.ps1 -SkipTests
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: XMindTestCaseConverter
+          path: |
+            dist/XMind测试用例转换器.exe
+            release/XMind测试用例转换器_v1.2.0_win64.zip
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: XMind 测试用例转换器 ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/XMind测试用例转换器.exe
+            release/XMind测试用例转换器_v1.2.0_win64.zip
